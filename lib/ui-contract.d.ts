@@ -7,6 +7,59 @@ export declare const RepairModeSchema: z.ZodEnum<{
     pr: "pr";
     local: "local";
 }>;
+export declare const NotifyImSeveritySchema: z.ZodEnum<{
+    all: "all";
+    high: "high";
+    medium: "medium";
+    critical: "critical";
+}>;
+export type NotifyImSeverity = z.infer<typeof NotifyImSeveritySchema>;
+export declare const NotifyImSchema: z.ZodObject<{
+    enabled: z.ZodDefault<z.ZodBoolean>;
+    targetId: z.ZodOptional<z.ZodString>;
+    minSeverity: z.ZodOptional<z.ZodEnum<{
+        all: "all";
+        high: "high";
+        medium: "medium";
+        critical: "critical";
+    }>>;
+}, z.core.$strict>;
+export type NotifyImConfig = z.infer<typeof NotifyImSchema>;
+export declare const IMTargetSchema: z.ZodObject<{
+    id: z.ZodString;
+    platform: z.ZodString;
+    label: z.ZodString;
+    accountId: z.ZodString;
+}, z.core.$strip>;
+export type IMTarget = z.infer<typeof IMTargetSchema>;
+export declare const ManagedRepositorySchema: z.ZodObject<{
+    fullName: z.ZodString;
+    localPath: z.ZodString;
+    workspaceId: z.ZodOptional<z.ZodString>;
+    branch: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export type ManagedRepository = z.infer<typeof ManagedRepositorySchema>;
+export declare const IntegrationsSchema: z.ZodObject<{
+    imNotify: z.ZodObject<{
+        available: z.ZodBoolean;
+        targets: z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            platform: z.ZodString;
+            label: z.ZodString;
+            accountId: z.ZodString;
+        }, z.core.$strip>>;
+    }, z.core.$strict>;
+    githubWorkspace: z.ZodObject<{
+        available: z.ZodBoolean;
+        repositories: z.ZodArray<z.ZodObject<{
+            fullName: z.ZodString;
+            localPath: z.ZodString;
+            workspaceId: z.ZodOptional<z.ZodString>;
+            branch: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>;
+    }, z.core.$strict>;
+}, z.core.$strict>;
+export type IntegrationsState = z.infer<typeof IntegrationsSchema>;
 export declare const RepairWorkspaceSchema: z.ZodObject<{
     repository: z.ZodString;
     repositoryUrl: z.ZodString;
@@ -56,6 +109,16 @@ export declare const TaskConfigSchema: z.ZodPreprocess<z.ZodObject<{
         new: "new";
     }>>;
     autoScan: z.ZodDefault<z.ZodBoolean>;
+    notifyIm: z.ZodOptional<z.ZodObject<{
+        enabled: z.ZodDefault<z.ZodBoolean>;
+        targetId: z.ZodOptional<z.ZodString>;
+        minSeverity: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            high: "high";
+            medium: "medium";
+            critical: "critical";
+        }>>;
+    }, z.core.$strict>>;
     agent: z.ZodDefault<z.ZodObject<{
         enabled: z.ZodDefault<z.ZodBoolean>;
         provider: z.ZodDefault<z.ZodString>;
@@ -108,6 +171,16 @@ export declare const TaskSchema: z.ZodObject<{
             new: "new";
         }>>;
         autoScan: z.ZodDefault<z.ZodBoolean>;
+        notifyIm: z.ZodOptional<z.ZodObject<{
+            enabled: z.ZodDefault<z.ZodBoolean>;
+            targetId: z.ZodOptional<z.ZodString>;
+            minSeverity: z.ZodOptional<z.ZodEnum<{
+                all: "all";
+                high: "high";
+                medium: "medium";
+                critical: "critical";
+            }>>;
+        }, z.core.$strict>>;
         agent: z.ZodDefault<z.ZodObject<{
             enabled: z.ZodDefault<z.ZodBoolean>;
             provider: z.ZodDefault<z.ZodString>;
@@ -163,6 +236,16 @@ export declare const RunSchema: z.ZodPreprocess<z.ZodObject<{
             new: "new";
         }>>;
         autoScan: z.ZodDefault<z.ZodBoolean>;
+        notifyIm: z.ZodOptional<z.ZodObject<{
+            enabled: z.ZodDefault<z.ZodBoolean>;
+            targetId: z.ZodOptional<z.ZodString>;
+            minSeverity: z.ZodOptional<z.ZodEnum<{
+                all: "all";
+                high: "high";
+                medium: "medium";
+                critical: "critical";
+            }>>;
+        }, z.core.$strict>>;
         agent: z.ZodDefault<z.ZodObject<{
             enabled: z.ZodDefault<z.ZodBoolean>;
             provider: z.ZodDefault<z.ZodString>;
@@ -419,6 +502,16 @@ export declare const UiStateSchema: z.ZodObject<{
                 new: "new";
             }>>;
             autoScan: z.ZodDefault<z.ZodBoolean>;
+            notifyIm: z.ZodOptional<z.ZodObject<{
+                enabled: z.ZodDefault<z.ZodBoolean>;
+                targetId: z.ZodOptional<z.ZodString>;
+                minSeverity: z.ZodOptional<z.ZodEnum<{
+                    all: "all";
+                    high: "high";
+                    medium: "medium";
+                    critical: "critical";
+                }>>;
+            }, z.core.$strict>>;
             agent: z.ZodDefault<z.ZodObject<{
                 enabled: z.ZodDefault<z.ZodBoolean>;
                 provider: z.ZodDefault<z.ZodString>;
@@ -473,6 +566,16 @@ export declare const UiStateSchema: z.ZodObject<{
                 new: "new";
             }>>;
             autoScan: z.ZodDefault<z.ZodBoolean>;
+            notifyIm: z.ZodOptional<z.ZodObject<{
+                enabled: z.ZodDefault<z.ZodBoolean>;
+                targetId: z.ZodOptional<z.ZodString>;
+                minSeverity: z.ZodOptional<z.ZodEnum<{
+                    all: "all";
+                    high: "high";
+                    medium: "medium";
+                    critical: "critical";
+                }>>;
+            }, z.core.$strict>>;
             agent: z.ZodDefault<z.ZodObject<{
                 enabled: z.ZodDefault<z.ZodBoolean>;
                 provider: z.ZodDefault<z.ZodString>;
@@ -805,6 +908,16 @@ export declare const ReportActionsSchema: z.ZodObject<{
                 new: "new";
             }>>;
             autoScan: z.ZodDefault<z.ZodBoolean>;
+            notifyIm: z.ZodOptional<z.ZodObject<{
+                enabled: z.ZodDefault<z.ZodBoolean>;
+                targetId: z.ZodOptional<z.ZodString>;
+                minSeverity: z.ZodOptional<z.ZodEnum<{
+                    all: "all";
+                    high: "high";
+                    medium: "medium";
+                    critical: "critical";
+                }>>;
+            }, z.core.$strict>>;
             agent: z.ZodDefault<z.ZodObject<{
                 enabled: z.ZodDefault<z.ZodBoolean>;
                 provider: z.ZodDefault<z.ZodString>;
@@ -1030,6 +1143,7 @@ export type UiRemote = {
     }>;
     rescan(id: string): Promise<Run>;
     models(): Promise<ModelCatalog>;
+    listIntegrations(): Promise<IntegrationsState>;
     state(): Promise<UiState>;
     setup(): Promise<void>;
     save(config: TaskConfig, id?: string, revision?: number): Promise<Task>;

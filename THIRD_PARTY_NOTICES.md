@@ -1,6 +1,6 @@
 # Third-party notices
 
-Plugin source and original evaluation fixtures use the MIT license in `LICENSE`. Runtime dependencies and downloaded tools retain their own licenses and notices; this file does not relicense them. The npm tarball contains toolchain manifests/locks, not scanner executables or a Python distribution. Preserve upstream notices when redistributing separately downloaded assets.
+Plugin source uses the MIT license in `LICENSE`. Runtime dependencies and downloaded tools retain their own licenses and notices; this file does not relicense them. The npm tarball contains toolchain manifests/locks, not scanner executables or a Python distribution. Preserve upstream notices when redistributing separately downloaded assets.
 
 Direct runtime dependencies are pinned in `package.json` and the workspace lockfile: DeepSeek Schemastery, YAML, Zod and smol-toml; DSH peer modules are provided by the host. Their installed package LICENSE files are authoritative. Semgrep CE, Gitleaks, uv and the downloaded Python distribution are separate upstream tools governed by their distributed license files. Optional OSV queries use a remote API and do not bundle its vulnerability database.
 

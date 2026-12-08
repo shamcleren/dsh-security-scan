@@ -51,10 +51,16 @@ it('saves tasks without running them; detects stale updates and retains data acr
   expect((await reopened.state()).tasks[0]?.config.name).toBe('Changed')
 })
 it.each(['0.2.0', '0.11.0', '0.11.1', '0.11.2', '0.11.3', '0.11.4'])('runs the shared workflow and preserves archived %s reports', async version => {
-  const f = await fixture(), task = await f.service.save(f.config)
-  const run = await f.service.start(task.id, task.revision)
-  await vi.waitFor(async () => { expect((await f.service.state()).runs.find(item => item.id === run.id)?.status).toBe('succeeded') })
+  let finish!: () => void
+  const completed = new Promise<void>(resolve => { finish = resolve })
+  const f = await fixture({ session: () => ({
+    start: async run => 'fixture-' + run.id,
+    publish: async (_id, run) => { if (run.phase === 'finished') finish() },
+  }) }), task = await f.service.save(f.config)
+  await f.service.start(task.id, task.revision)
+  await completed
   const state = await f.service.state(), finished = state.runs[0]!
+  expect(finished.status).toBe('succeeded')
   expect(finished.config).toEqual(f.config)
   expect(await f.service.report(finished.reportId!, 'html')).toContain('代码安全扫描报告')
   const reportFile = join(finished.reportRoot!, finished.reportId!, 'report.json')
@@ -643,4 +649,178 @@ it('excludes findings through RPC, applies the decision to the next task scan an
   expect((await call('unsuppress', { id })).ok).toBe(false)
   expect((await f.service.reportActions(first)).findings[0]?.suppressed).toBe(false)
   expect(JSON.parse(await readFile(join(f.options.root, 'suppressions.json'), 'utf8')).items).toEqual([])
+})
+
+it('triggers optional IM notifications with safe summaries, severity filtering, and idempotency keys', async () => {
+  const send = vi.fn(async () => ({ ok: true }))
+  const imNotify = {
+    listTargets: () => [{ id: 'wecom:sec', platform: 'wecom', label: 'SecOps', accountId: 'acc-1' }],
+    send,
+  }
+  const secretEvidence = 'AWS_SECRET_ACCESS_KEY=super-secret-value-never-leak'
+  const syntheticFinding = (id: string, severity: 'critical' | 'high' | 'medium' | 'low' | 'info', status: 'confirmed' | 'needs-review' | 'dismissed' = 'needs-review', change: 'new' | 'existing' | 'unknown' = 'new') => ({
+    id, fingerprint: 'fp-' + id, engine: 'semgrep', rule: 'dsh-security.python-eval', file: 'app.py', line: 1,
+    title: 'Candidate ' + id, cwe: 'CWE-95', severity, status, change,
+    evidence: secretEvidence, recommendation: 'Fix it', verification: 'not verified',
+  })
+  let nextFindings: ReturnType<typeof syntheticFinding>[] = []
+  let comparableBaseline = false
+  const scanner = vi.fn(async (options: Parameters<typeof audit>[0]) => {
+    const result = await audit(options)
+    result.report.findings = nextFindings
+    if (comparableBaseline) result.report.baseline = { id: randomUUID(), comparable: true, reason: 'ok', notObserved: [] }
+    return result
+  })
+  const f = await fixture({ audit: scanner, imNotify: () => imNotify })
+
+  // Disabled by default: never sends even when findings exist.
+  nextFindings = [syntheticFinding('crit-0', 'critical')]
+  const disabledTask = await f.service.save(f.config)
+  await f.service.start(disabledTask.id, disabledTask.revision)
+  await vi.waitFor(async () => expect((await f.service.state()).runs[0]?.phase).toBe('finished'))
+  await f.service.close()
+  expect(send).not.toHaveBeenCalled()
+
+  // Reopen to verify persistence and test severity thresholds.
+  const reopened = await SecurityTasks.open({ ...f.options, audit: scanner, imNotify: () => imNotify }); services.push(reopened)
+
+  // Medium + dismissed high does NOT trigger minSeverity: 'high', DOES trigger minSeverity: 'medium'.
+  nextFindings = [syntheticFinding('med-1', 'medium'), syntheticFinding('dismissed-high', 'high', 'dismissed')]
+  const highTask = await reopened.save({ ...f.config, name: 'High Alert Task', notifyIm: { enabled: true, targetId: 'wecom:sec', minSeverity: 'high' } })
+  const runHighSkip = await reopened.start(highTask.id, highTask.revision)
+  await vi.waitFor(async () => expect((await reopened.state()).runs.find(item => item.id === runHighSkip.id)?.phase).toBe('finished'))
+  expect(send).not.toHaveBeenCalled()
+
+  // High finding triggers minSeverity: 'high' with safe metadata-only summary and deterministic idempotency key.
+  nextFindings = [syntheticFinding('high-1', 'high', 'confirmed', 'new'), syntheticFinding('low-1', 'low', 'needs-review', 'existing')]
+  comparableBaseline = true
+  const runHighSend = await reopened.start(highTask.id, highTask.revision)
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  const completedHigh = (await reopened.state()).runs.find(item => item.id === runHighSend.id)!
+  expect(send).toHaveBeenLastCalledWith({
+    text: expect.stringContaining('High Alert Task'),
+    targetId: 'wecom:sec',
+    idempotencyKey: 'security-scan:' + runHighSend.id,
+    source: 'security-scan',
+  })
+  const payloadText = (send.mock.calls[0] as unknown as [{ text: string }])[0].text
+  expect(payloadText).toContain('completed')
+  expect(payloadText).toContain('high 1')
+  expect(payloadText).toContain('low 1')
+  expect(payloadText).toContain('新增问题: 1')
+  expect(payloadText).toContain(completedHigh.reportId!)
+  expect(payloadText).not.toContain('super-secret-value-never-leak')
+  expect(payloadText).not.toContain('AWS_SECRET_ACCESS_KEY')
+
+  // minSeverity: 'critical' skips high findings, triggers on critical, and always triggers on failed scan.
+  comparableBaseline = false
+  nextFindings = [syntheticFinding('high-only', 'high')]
+  const critTask = await reopened.save({ ...f.config, name: 'Critical Only', notifyIm: { enabled: true, minSeverity: 'critical' } })
+  const runCritSkip = await reopened.start(critTask.id, critTask.revision)
+  await vi.waitFor(async () => expect((await reopened.state()).runs.find(item => item.id === runCritSkip.id)?.phase).toBe('finished'))
+  expect(send).toHaveBeenCalledTimes(1)
+
+  nextFindings = [syntheticFinding('crit-1', 'critical')]
+  const runCritSend = await reopened.start(critTask.id, critTask.revision)
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  expect((send.mock.calls[1] as unknown as [{ idempotencyKey: string; text: string }])[0]).toMatchObject({
+    idempotencyKey: 'security-scan:' + runCritSend.id,
+    text: expect.stringContaining('critical 1'),
+  })
+
+  // Failed scan still notifies even when minSeverity is 'critical'.
+  scanner.mockRejectedValueOnce(new Error('synthetic-scan-crash'))
+  const runFailed = await reopened.start(critTask.id, critTask.revision)
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3))
+  expect((send.mock.calls[2] as unknown as [{ idempotencyKey: string; text: string }])[0]).toMatchObject({
+    idempotencyKey: 'security-scan:' + runFailed.id,
+    text: expect.stringContaining('failed'),
+  })
+
+  // minSeverity: 'medium' skips low/info and triggers on medium.
+  const medTask = await reopened.save({ ...f.config, name: 'Medium Threshold', notifyIm: { enabled: true, minSeverity: 'medium' } })
+  nextFindings = [syntheticFinding('low-only', 'low')]
+  const runLowSkip = await reopened.start(medTask.id, medTask.revision)
+  await vi.waitFor(async () => expect((await reopened.state()).runs.find(item => item.id === runLowSkip.id)?.phase).toBe('finished'))
+  expect(send).toHaveBeenCalledTimes(3)
+
+  nextFindings = [syntheticFinding('med-hit', 'medium')]
+  const runMedSend = await reopened.start(medTask.id, medTask.revision)
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(4))
+  expect((send.mock.calls[3] as unknown as [{ idempotencyKey: string; text: string }])[0]).toMatchObject({
+    idempotencyKey: 'security-scan:' + runMedSend.id,
+    text: expect.stringContaining('medium 1'),
+  })
+
+  // Cancelled runs never trigger completion/failure IM notifications.
+  scanner.mockImplementationOnce(async options => {
+    await new Promise<void>((_resolve, reject) => options.signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true }))
+    return audit(options)
+  })
+  const runCancelled = await reopened.start(medTask.id, medTask.revision)
+  await vi.waitFor(async () => expect((await reopened.state()).runs.find(item => item.id === runCancelled.id)?.status).toBe('running'))
+  await reopened.cancel(runCancelled.id)
+  await vi.waitFor(async () => expect((await reopened.state()).runs.find(item => item.id === runCancelled.id)?.status).toBe('cancelled'))
+  expect(send).toHaveBeenCalledTimes(4)
+})
+
+it('never fails or mutates scan runs when IM notification rejects or returns an error', async () => {
+  const send = vi.fn<() => Promise<{ ok: boolean; error?: string }>>()
+    .mockRejectedValueOnce(new Error('im-bridge-offline'))
+    .mockResolvedValueOnce({ ok: false, error: 'rate-limited' })
+  const imNotify = { listTargets: () => [], send }
+  const f = await fixture({ imNotify: () => imNotify })
+  const task = await f.service.save({ ...f.config, name: 'Resilient Task', notifyIm: { enabled: true, minSeverity: 'all' } })
+
+  const first = await f.service.start(task.id, task.revision)
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  const firstRun = (await f.service.state()).runs.find(item => item.id === first.id)!
+  expect(firstRun).toMatchObject({ status: 'succeeded', phase: 'finished', reportId: expect.any(String) })
+  expect(firstRun.error).toBeUndefined()
+  expect(await f.service.report(firstRun.reportId!, 'json')).toContain(firstRun.reportId!)
+
+  const second = await f.service.start(task.id, task.revision)
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  const secondRun = (await f.service.state()).runs.find(item => item.id === second.id)!
+  expect(secondRun).toMatchObject({ status: 'succeeded', phase: 'finished', reportId: expect.any(String) })
+  expect(secondRun.error).toBeUndefined()
+  expect(f.options.log).toHaveBeenCalled()
+})
+
+it('exposes optional GitHub Workspace managed repositories and IM targets safely via listIntegrations RPC', async () => {
+  const githubWorkspace = {
+    listManagedRepositories: vi.fn(async () => [
+      { fullName: 'acme/backend', localPath: '/srv/repos/backend', workspaceId: 'ws-backend', branch: 'main' },
+      { fullName: 'acme/invalid', localPath: 'relative/not-allowed' },
+    ]),
+  }
+  const imNotify = {
+    listTargets: vi.fn(() => [
+      { id: 'feishu:sec', platform: 'feishu', label: 'Security Group', accountId: 'acct-1' },
+    ]),
+    send: vi.fn(async () => ({ ok: true })),
+  }
+  const f = await fixture({ imNotify: () => imNotify, githubWorkspace: () => githubWorkspace })
+  const rpc = createSecurityRpc(Promise.resolve(f.service), vi.fn())
+  const call = (method: string, payload: unknown) => rpc(method, payload, new AbortController().signal)
+
+  expect(await call('listIntegrations', {})).toEqual({
+    ok: true,
+    value: {
+      imNotify: { available: true, targets: [{ id: 'feishu:sec', platform: 'feishu', label: 'Security Group', accountId: 'acct-1' }] },
+      githubWorkspace: { available: true, repositories: [{ fullName: 'acme/backend', localPath: '/srv/repos/backend', workspaceId: 'ws-backend', branch: 'main' }] },
+    },
+  })
+  expect((await call('listIntegrations', { extra: true })).ok).toBe(false)
+
+  // Optional provider failures remain non-fatal.
+  imNotify.listTargets.mockImplementationOnce(() => { throw new Error('im-unavailable') })
+  githubWorkspace.listManagedRepositories.mockRejectedValueOnce(new Error('gh-unavailable'))
+  expect(await call('listIntegrations', {})).toEqual({
+    ok: true,
+    value: {
+      imNotify: { available: true, targets: [] },
+      githubWorkspace: { available: true, repositories: [] },
+    },
+  })
 })

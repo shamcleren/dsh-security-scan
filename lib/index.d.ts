@@ -1,6 +1,7 @@
 import './message-source.js';
 import { type Volatile, type Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
+export type { OptionalGitHubWorkspaceService, OptionalIMNotifyService } from './integrations.js';
 export declare const name = "security-scan";
 export declare const inject: string[];
 export interface Config {

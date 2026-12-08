@@ -5,13 +5,16 @@ import { type AgentReviewOptions } from './agent.js';
 import { audit } from './workflow.js';
 import { type Finding } from './report.js';
 import { manageHook } from './hooks.js';
-import { type ReportActions, type Task, type TaskConfig, type Run, type ScanSettings, type UiState, type HookRequest, type ModelCatalog, type Suppression } from './ui-contract.js';
+import { type OptionalGitHubWorkspaceService, type OptionalIMNotifyService } from './integrations.js';
+import { type IntegrationsState, type ReportActions, type Task, type TaskConfig, type Run, type ScanSettings, type UiState, type HookRequest, type ModelCatalog, type Suppression } from './ui-contract.js';
 export declare class TaskError extends Error {
     readonly code: string;
     constructor(code: string);
 }
 interface Options {
     models?(): Promise<ModelCatalog>;
+    imNotify?(): OptionalIMNotifyService | undefined;
+    githubWorkspace?(): OptionalGitHubWorkspaceService | undefined;
     reportLink?(id: string): string | undefined;
     session?(): ScanSession | undefined;
     toolchains?: Toolchains;
@@ -50,6 +53,7 @@ export declare class SecurityTasks {
     private assertOpen;
     private task;
     models(): Promise<ModelCatalog>;
+    listIntegrations(): Promise<IntegrationsState>;
     state(): Promise<UiState>;
     setup(): void;
     private validated;
@@ -110,6 +114,8 @@ export declare class SecurityTasks {
     private kick;
     private drain;
     private publishSession;
+    /** Optional IM notification on terminal completion/failure; strictly non-fatal and read-only. */
+    private notifyIm;
     cancel(id: string, reason?: 'cancelled' | 'host-restarted'): Promise<void>;
     private get suppressionFile();
     /** Serialize this process's writers; the file lock covers CLI and hook writers. */

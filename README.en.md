@@ -2,7 +2,7 @@
 
 A security scanning workbench for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). It scans Python, Go and JavaScript/TypeScript projects, writes offline reports, hands selected findings to a DSH session for repair and rescans afterwards to confirm the result. Rule scans run locally and use no model tokens; AI review that traces the call chain is optional.
 
-[中文](README.md) · [Guide](docs/guide.en.md) · [Evaluation](evaluation/README.md) · [Releases](https://github.com/shamcleren/dsh-security-scan/releases)
+[中文](README.md) · [Guide](docs/guide.en.md) · [Releases](https://github.com/shamcleren/dsh-security-scan/releases)
 
 <!-- Screenshots and a demo video will be added: task list, report with repair panel, rescan comparison. -->
 
@@ -15,16 +15,17 @@ A security scanning workbench for [DeepSeek Harness](https://github.com/deepseek
 - **Repair loop**: select findings in a report and send them to a DSH session, which by default fixes and verifies them on a separate branch, then rescans and shows what remains for the next round.
 - **False-positive exclusions**: mark findings in the report, or let the repair session exclude verified false positives after you approve; later scans hide them, and they reappear when the code changes.
 - **Reports and integrations**: offline HTML, JSON and SARIF; each scan compares with the task's previous report automatically, or with a target branch, to show only new findings; the `dsh-security` CLI, Git hooks and CI reuse the same rules.
+- **Optional cross-plugin synergy**: when an IM notification plugin providing `imNotify` is installed, each task can optionally send a concise summary on completion or failure with a configurable severity threshold (task name, status, severity counts, new issues count and report ID only — never source excerpts or secrets); when a GitHub Workspace plugin providing `githubWorkspace` is installed, creating a local scan task offers one-click selection of already-cloned repositories. Controls stay hidden when those optional plugins are absent.
 
 ## Install
 
 Requires official DSH **0.2.1-rc.5**. Other versions have not been verified.
 
 ```sh
-dsh plugin --profile web add @shamcleren/dsh-security-scan@0.18.0
+dsh plugin --profile web add @shamcleren/dsh-security-scan@0.19.0
 ```
 
-You can also enter `@shamcleren/dsh-security-scan@0.18.0` under **Plugins → Add plugin** in the DSH sidebar. The command pins the version because the pnpm used by DSH does not pick versions published less than a day ago; to upgrade, use the newest version from the [releases](https://github.com/shamcleren/dsh-security-scan/releases). The npm package and the Release `.tgz` are the same file, so the Release URL also works. For the official desktop app, replace `web` with the `desktop` profile you use. Restart DSH and open **Security Scan** in the upper sidebar. On first use the plugin downloads and verifies Semgrep, Gitleaks and a private Python into `~/.dsh/security-scan/toolchains/` without changing the system environment.
+You can also enter `@shamcleren/dsh-security-scan@0.19.0` under **Plugins → Add plugin** in the DSH sidebar. The command pins the version because the pnpm used by DSH does not pick versions published less than a day ago; to upgrade, use the newest version from the [releases](https://github.com/shamcleren/dsh-security-scan/releases). The npm package and the Release `.tgz` are the same file, so the Release URL also works. For the official desktop app, replace `web` with the `desktop` profile you use. Restart DSH and open **Security Scan** in the upper sidebar. On first use the plugin downloads and verifies Semgrep, Gitleaks and a private Python into `~/.dsh/security-scan/toolchains/` without changing the system environment.
 
 ## First scan
 
@@ -52,7 +53,7 @@ The CLI and Git hooks never call a model. The plugin sends no telemetry and stor
 
 ## Results and limits
 
-On the 97 bundled synthetic cases (46 vulnerable, 51 safe), rule candidates reach 95.3% precision and 89.1% recall; see the [evaluation](evaluation/README.md) for per-case results and how to reproduce them. The same author wrote the cases and the rules, so the figures are optimistic and do not describe detection rates on real projects. Rules analyze one function at a time and do not follow values across functions or files; missing authorization and similar business logic issues need AI review or a human. Findings are candidates to verify, and a clean scan does not prove the absence of vulnerabilities.
+Rules analyze one function at a time and do not follow values across functions or files; missing authorization and similar business logic issues need AI review or a human. Findings are candidates to verify, and a clean scan does not prove the absence of vulnerabilities.
 
 Installation and scanning are verified on macOS arm64. Scanner packages exist for macOS x64 and Linux (glibc 2.34 or later) but have not been tested on real machines; Windows has no managed scanner setup.
 

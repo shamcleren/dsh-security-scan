@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { main } from '../src/cli.js'
 import * as workflow from '../src/workflow.js'
 import { Toolchains } from '../src/toolchains.js'
-import * as evaluation from '../src/evaluation.js'
 afterEach(() => vi.restoreAllMocks())
 it('keeps managed paths when make or a hook explicitly passes the default engine names', async () => {
   const setup = vi.spyOn(Toolchains.prototype, 'setup').mockResolvedValue({ semgrepPath: '/managed/semgrep', gitleaksPath: '/managed/gitleaks' })
@@ -16,21 +15,13 @@ it('keeps managed paths when make or a hook explicitly passes the default engine
   expect(audit.mock.calls[1]?.[0]).toMatchObject({ semgrepPath: '/custom/semgrep', gitleaksPath: '/custom/gitleaks' })
 })
 
-it.each([0, 1])('returns the evaluation regression exit code %s and resolves only the requested scanner', async code => {
-  const resolve = vi.spyOn(Toolchains.prototype, 'resolve').mockResolvedValue({ semgrepPath: '/custom/semgrep', gitleaksPath: '' })
-  const close = vi.spyOn(Toolchains.prototype, 'close').mockResolvedValue()
-  const run = vi.spyOn(evaluation, 'evaluate').mockResolvedValue({ summary: {}, timing: {}, regressions: code ? ['case: new false negative'] : [] } as unknown as Awaited<ReturnType<typeof evaluation.evaluate>>)
-  vi.spyOn(console, 'log').mockImplementation(() => {})
-  expect(await main(['evaluate', '--semgrep', '/custom/semgrep', '--runs', '1'])).toBe(code)
-  expect(resolve.mock.calls[0]?.[3]).toEqual({ semgrep: true, gitleaks: false })
-  expect(run.mock.calls[0]?.[0]).toMatchObject({ runs: 1, semgrepPath: '/custom/semgrep' })
-  expect(close).toHaveBeenCalledOnce()
-})
-
-it('validates evaluation run limits before preparing any tools', async () => {
+it('rejects the removed evaluation command without preparing tools or advertising it', async () => {
   const resolve = vi.spyOn(Toolchains.prototype, 'resolve')
-  await expect(main(['evaluate', '--runs', '0'])).rejects.toThrow()
-  await expect(main(['evaluate', '--runs', 'NaN'])).rejects.toThrow()
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  expect(await main(['help'])).toBe(0)
+  expect(log.mock.calls.flat().join('\n')).not.toContain('evaluate')
+  await expect(main(['evaluate'])).rejects.toThrow('Unknown command: evaluate')
+  await expect(main(['evaluate', '--runs', '1'])).rejects.toThrow('Unknown or duplicate flag: --runs')
   expect(resolve).not.toHaveBeenCalled()
 })
 

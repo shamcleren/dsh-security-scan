@@ -79,9 +79,9 @@ Use the **dsh-security-review** Skill or enable AI per task. Existing DSH model 
 
 Version 0.15 namespaces all global tools with `dsh_security_scan_` and renames the Skill from `security-review` to `dsh-security-review`. No generic aliases are registered: `security_audit` and `security_scan` remain available to other plugins. The main entry is `dsh_security_scan_start`, status is `dsh_security_scan_status`, and rules-only reporting is `dsh_security_scan_audit`. Update saved prompts, tool allowlists and external workflows using old names; restart DSH and start a new scan after upgrading. The [complete migration table](guide.md#015-工具命名迁移) includes all root tools. Profile configuration, CLI name, preset and stored tasks/reports retain their existing identities.
 
-## Evaluation and development
+## Development
 
-[Reproduce the 97-case evaluation](../evaluation/README.md). Fixed scanner runs record **41 TP / 5 FN / 2 FP / 49 TN**, precision 95.3%, recall 89.1%, F1 92.1%. The new cases were written together with the new rules, so these figures are optimistic; the original 42 cases score 19 TP / 1 FN / 0 FP / 22 TN under the new rules. This small synthetic corpus measures deterministic **candidates**, not production vulnerability coverage, AI accuracy or superiority over other tools. The corpus includes known misses and hard safe examples. Full outcomes and hashes ship with the package; a same-corpus baseline rejects new misses/false alarms.
+The synthetic evaluation corpus, its baseline and the `evaluate` command have been removed because the intentionally vulnerable source files trigger repository security scanners. The package no longer includes evaluation fixtures or a reproducible corpus benchmark. Regression tests remain; they do not establish a production vulnerability detection rate or AI review accuracy.
 
 From the repository root, with Node.js 22.19+ or 24+ and the pnpm version in `packageManager`:
 
@@ -90,7 +90,6 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm typecheck
 pnpm test
 pnpm build
-node lib/cli.js evaluate --semgrep /path/semgrep --baseline evaluation/baseline.json --output /tmp/new-evaluation.json
 ```
 
 `lib/` holds the build of the current release so Git-based installs work; contributions only need the checks to pass, and maintainers rebuild `lib/` when releasing. Opt in to real scanner tests with `SECURITY_TEST_SEMGREP`; optional installed-profile integration requires an isolated `SECURITY_TEST_INSTALLATION`. Missing prerequisites are reported as skips, not passes. See [CONTRIBUTING](../CONTRIBUTING.md), [SECURITY](../SECURITY.md), [third-party notices](../THIRD_PARTY_NOTICES.md), and [LICENSE](../LICENSE).

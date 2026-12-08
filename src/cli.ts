@@ -8,7 +8,6 @@ import { audit, loadSuppressions } from './workflow.js'
 import { addSuppressions, defaultSuppressionsFile, readSuppressions, removeSuppression } from './suppressions.js'
 import { defaultReportsRoot, listReports, exitCode, readReport, renderReport, reviewReport, ReviewSchema, sarif } from './report.js'
 import { manageHook } from './hooks.js'
-import { evaluate } from './evaluation.js'
 import { dynamicTarget } from './ui-contract.js'
 
 export async function main(argv: string[]): Promise<number> {
@@ -18,7 +17,7 @@ export async function main(argv: string[]): Promise<number> {
     scan: ['target', 'url', 'ref', 'scope', 'base', 'baseline', 'output', 'engine', 'semgrep', 'gitleaks', 'view', 'fail-on', 'dependencies', 'secrets', 'dynamic', 'suppressions', 'ignore-suppressions'],
     suppress: ['action', 'report', 'finding', 'reason', 'id', 'suppressions'],
     list: ['output', 'target'], render: ['report', 'output', 'format'], review: ['report', 'reviews', 'output'], check: ['report', 'fail-on'],
-    setup: [], evaluate: ['semgrep', 'output', 'baseline', 'runs'],
+    setup: [],
     hook: ['target', 'action', 'event', 'output', 'semgrep', 'enforce', 'base'], help: [], '--help': [],
   }
   const allowed = new Set((commandFlags[command] ?? []).map(flag => '--' + flag))
@@ -35,22 +34,6 @@ export async function main(argv: string[]): Promise<number> {
   process.once('SIGINT', cancel); process.once('SIGTERM', cancel)
   try {
     if (command === 'setup') { const paths = await toolchains.setup(); console.log('Semgrep: ' + paths.semgrepPath + '\nGitleaks: ' + paths.gitleaksPath); return 0 }
-    if (command === 'evaluate') {
-      const runs = z.coerce.number().int().min(1).max(10).parse(get('runs', '3'))
-      const paths = await toolchains.resolve(get('semgrep'), undefined, controller.signal, { semgrep: true, gitleaks: false })
-      if (!paths.semgrepPath) throw new Error('Evaluation requires the pinned Semgrep scanner; run setup or provide --semgrep')
-      const baselinePath = get('baseline')
-      let baseline: unknown
-      if (baselinePath) {
-        const input = await readFile(resolve(baselinePath), 'utf8')
-        if (input.length > 4 * 1024 * 1024) throw new Error('Evaluation baseline too large')
-        baseline = JSON.parse(input)
-      }
-      const result = await evaluate({ semgrepPath: paths.semgrepPath, signal: controller.signal, runs, ...(baselinePath ? { baseline } : {}) })
-      if (get('output')) await writeFile(resolve(get('output')!), JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
-      console.log(JSON.stringify({ ...result.summary, timing: result.timing, regressions: result.regressions, ...(get('output') ? { output: resolve(get('output')!) } : {}) }, null, 2))
-      return result.regressions.length ? 1 : 0
-    }
     if (command === 'scan') {
       if (flags.has('--url') && flags.has('--target')) throw new Error('Choose either --target or --url')
       const scope = z.enum(['full', 'diff', 'staged']).parse(get('scope', 'full'))
@@ -102,7 +85,7 @@ export async function main(argv: string[]): Promise<number> {
         ...(get('base') ? { base: get('base')! } : {}) })); return 0
     }
     if (command !== 'help' && command !== '--help') throw new Error('Unknown command: ' + command)
-    console.log('dsh-security evaluate [--semgrep PATH] [--runs 1..10] [--output NEW_JSON] [--baseline BASELINE_JSON]\ndsh-security setup\ndsh-security scan [--target PATH | --url HTTPS_OR_SSH_URL] [--ref REF] [--scope full|diff|staged] [--base REF | --baseline REPORT_JSON]\n  [--view all|new] [--semgrep PATH] [--secrets --gitleaks PATH] [--dependencies] [--dynamic http(s)://YOUR-SERVICE] [--output REPORTS_DIR] [--fail-on none|high|medium]\n  [--suppressions FILE | --ignore-suppressions]\ndsh-security suppress [--action list|add|remove] [--report REPORT_JSON --finding ID[,ID] --reason TEXT] [--id SUPPRESSION_ID] [--suppressions FILE]\ndsh-security list [--target PATH] [--output REPORTS_DIR]\ndsh-security check --report REPORT_JSON [--fail-on high|medium|none]\ndsh-security render --report REPORT_JSON --output NEW_HTML [--format html|sarif]\ndsh-security review --report REPORT_JSON --reviews REVIEWS_JSON [--output REPORTS_DIR]\ndsh-security hook --target PATH --action install|remove --event pre-commit|pre-push [--base REF] [--enforce]\nExit: 0 complete, 1 policy exceeded or evaluation regressed, 2 incomplete/unavailable/error. CLI runs rules only; DSH dsh-security-review performs model review. --dependencies sends package names and versions to OSV. --dynamic sends at most 12 read-only same-origin GET requests to a service you own. Exclusions live in ~/.dsh/security-scan/suppressions.json unless --suppressions is given.')
+    console.log('dsh-security setup\ndsh-security scan [--target PATH | --url HTTPS_OR_SSH_URL] [--ref REF] [--scope full|diff|staged] [--base REF | --baseline REPORT_JSON]\n  [--view all|new] [--semgrep PATH] [--secrets --gitleaks PATH] [--dependencies] [--dynamic http(s)://YOUR-SERVICE] [--output REPORTS_DIR] [--fail-on none|high|medium]\n  [--suppressions FILE | --ignore-suppressions]\ndsh-security suppress [--action list|add|remove] [--report REPORT_JSON --finding ID[,ID] --reason TEXT] [--id SUPPRESSION_ID] [--suppressions FILE]\ndsh-security list [--target PATH] [--output REPORTS_DIR]\ndsh-security check --report REPORT_JSON [--fail-on high|medium|none]\ndsh-security render --report REPORT_JSON --output NEW_HTML [--format html|sarif]\ndsh-security review --report REPORT_JSON --reviews REVIEWS_JSON [--output REPORTS_DIR]\ndsh-security hook --target PATH --action install|remove --event pre-commit|pre-push [--base REF] [--enforce]\nExit: 0 complete, 1 policy exceeded, 2 incomplete/unavailable/error. CLI runs rules only; DSH dsh-security-review performs model review. --dependencies sends package names and versions to OSV. --dynamic sends at most 12 read-only same-origin GET requests to a service you own. Exclusions live in ~/.dsh/security-scan/suppressions.json unless --suppressions is given.')
     return 0
   } finally { await toolchains.close(); process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel) }
 }

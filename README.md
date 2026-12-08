@@ -2,7 +2,7 @@
 
 给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）加一个安全扫描工作台：扫描 Python、Go、JavaScript/TypeScript 项目，生成可离线打开的中文报告；选中问题交给 DSH 会话修复，修完再复扫确认。规则扫描在本机运行，不消耗模型 Token；需要更深入的判断时，再让 AI 沿调用链复核。
 
-[English](README.en.md) · [使用手册](docs/guide.md) · [效果评测](evaluation/README.md) · [发布记录](https://github.com/shamcleren/dsh-security-scan/releases)
+[English](README.en.md) · [使用手册](docs/guide.md) · [发布记录](https://github.com/shamcleren/dsh-security-scan/releases)
 
 <!-- 演示截图与视频待补充：工作台任务列表、报告与修复面板、复扫对比。 -->
 
@@ -15,16 +15,17 @@
 - **修复闭环**：在报告里勾选问题，一键交给 DSH 会话，默认在独立分支里修复并验证；修完自动复扫，对比哪些问题仍然存在，剩下的可以继续下一轮。
 - **误报排除**：在报告里标记，或让修复会话核实后经你审批排除；后续扫描自动隐藏，相关代码改动后会重新出现。
 - **报告与集成**：离线 HTML、JSON 和 SARIF；每次自动对比同一任务的上一份报告，也可以对比目标分支，只看新增的问题；`dsh-security` CLI、Git hooks 和 CI 复用同一套规则。
+- **可选跨插件联动**：安装 IM 通知插件时，可按任务配置扫描完成/失败后的摘要推送（支持按最低风险级别过滤，只发送任务名、状态、各级别计数、新增数和报告 ID，不包含源码或密钥）；安装 GitHub Workspace 插件时，新建本地扫描任务可一键选取已克隆的托管仓库。未安装对应插件时自动隐藏相关选项。
 
 ## 安装
 
 需要官方 DSH **0.2.1-rc.5**，其他版本尚未验证。
 
 ```sh
-dsh plugin --profile web add @shamcleren/dsh-security-scan@0.18.0
+dsh plugin --profile web add @shamcleren/dsh-security-scan@0.19.0
 ```
 
-也可以在 DSH 侧栏的「插件 → 添加插件」里填写 `@shamcleren/dsh-security-scan@0.18.0`。命令里写明版本号，是因为 DSH 使用的 pnpm 默认不自动选用发布不到一天的版本；升级时把版本号换成[发布记录](https://github.com/shamcleren/dsh-security-scan/releases)里的新版本。npm 包与 Release 中的 `.tgz` 是同一份文件，也可以直接用 Release 地址安装。官方桌面版把 `web` 换成实际使用的 `desktop` profile。安装后重启 DSH，侧栏上方会出现「安全扫描」。首次启用时，插件会自动下载并校验 Semgrep、Gitleaks 和独立的 Python，放在 `~/.dsh/security-scan/toolchains/`，不改动系统环境。
+也可以在 DSH 侧栏的「插件 → 添加插件」里填写 `@shamcleren/dsh-security-scan@0.19.0`。命令里写明版本号，是因为 DSH 使用的 pnpm 默认不自动选用发布不到一天的版本；升级时把版本号换成[发布记录](https://github.com/shamcleren/dsh-security-scan/releases)里的新版本。npm 包与 Release 中的 `.tgz` 是同一份文件，也可以直接用 Release 地址安装。官方桌面版把 `web` 换成实际使用的 `desktop` profile。安装后重启 DSH，侧栏上方会出现「安全扫描」。首次启用时，插件会自动下载并校验 Semgrep、Gitleaks 和独立的 Python，放在 `~/.dsh/security-scan/toolchains/`，不改动系统环境。
 
 ## 第一次扫描
 
@@ -52,7 +53,7 @@ CLI 和 Git hooks 不调用模型。插件不收集遥测，也不另存 API Key
 
 ## 效果与局限
 
-在随包发布的 97 个合成样例上（46 个有漏洞、51 个安全），规则候选的精确率为 95.3%，召回率为 89.1%；逐例结果和复跑方法见[效果评测](evaluation/README.md)。样例与规则由同一作者编写，指标偏乐观，不代表真实项目的检出率。规则只做函数内分析，不跨函数或文件追踪；缺失授权、越权这类业务问题需要 AI 复核或人工判断。扫描结果是待核实的候选，本次未发现不等于没有漏洞。
+规则只做函数内分析，不跨函数或文件追踪；缺失授权、越权这类业务问题需要 AI 复核或人工判断。扫描结果是待核实的候选，本次未发现不等于没有漏洞。
 
 真实安装与扫描已在 macOS arm64 上验证。macOS x64 和 Linux（glibc ≥ 2.34）有对应的扫描器发布包，但没有实机验收；Windows 不提供自动准备的扫描器。
 
